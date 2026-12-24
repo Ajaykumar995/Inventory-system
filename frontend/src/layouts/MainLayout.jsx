@@ -26,7 +26,7 @@ export default function MainLayout() {
     const { user, logout } = useAuth();
     const { dark, toggle } = useTheme();
     const location = useLocation();
-    const userLevel = ROLE_LEVEL[user?.role.name ?? 'employee'] ?? 0;
+    const userLevel = ROLE_LEVEL[user?.role?.name ?? 'employee'] ?? 0;
     const visibleNav = nav.filter((item) => userLevel >= (ROLE_LEVEL[item.minRole] ?? 0));
     return (<div className="min-h-screen gradient-mesh text-slate-100 flex">
 
@@ -95,7 +95,7 @@ export default function MainLayout() {
 
               <p className="text-sm font-medium truncate">{user?.full_name}</p>
 
-              <p className="text-[10px] text-slate-400">{formatRole(user?.role.name ?? '')}</p>
+              <p className="text-[10px] text-slate-400">{formatRole(user?.role?.name ?? '')}</p>
 
             </div>
 

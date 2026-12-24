@@ -1,6 +1,8 @@
+import logging
 from datetime import date
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.batch import InventoryBatch
@@ -10,6 +12,8 @@ from app.repository.catalog_repository import CatalogRepository
 from app.repository.expiry_repository import ExpiryRepository
 from app.repository.inventory_repository import InventoryRepository
 from app.schemas.expiry import BatchCreate, BatchResponse, DisposeBatchRequest, ExpirySummary, NotificationResponse
+
+logger = logging.getLogger(__name__)
 
 
 class ExpiryService:
@@ -119,33 +123,44 @@ class ExpiryService:
     def sync_expiry_notifications(self, days: int = 30) -> int:
         """Generate notifications for expiring/expired batches (idempotent by reference)."""
         created = 0
-        batches, _ = self.repo.list_batches(status=None, product_id=None, days=days, skip=0, limit=500)
+        try:
+            batches, _ = self.repo.list_batches(status=None, product_id=None, days=days, skip=0, limit=500)
 
-        for batch in batches:
-            ref = f"batch-{batch.id}"
-            if batch.expiry_status == "expired":
-                if not self.repo.notification_exists(ref, NotificationType.EXPIRED.value):
-                    self.repo.create_notification(
-                        Notification(
-                            type=NotificationType.EXPIRED.value,
-                            title="Expired Product",
-                            message=f"{batch.product.name} (Batch {batch.batch_number}) expired on {batch.expiry_date}",
-                            reference=ref,
+            for batch in batches:
+                if batch.expiry_date is None:
+                    continue
+                ref = f"batch-{batch.id}"
+                product_name = batch.product.name if batch.product else f"Product #{batch.product_id}"
+                if batch.expiry_status == "expired":
+                    if not self.repo.notification_exists(ref, NotificationType.EXPIRED.value):
+                        self.repo.create_notification(
+                            Notification(
+                                type=NotificationType.EXPIRED.value,
+                                title="Expired Product",
+                                message=f"{product_name} (Batch {batch.batch_number}) expired on {batch.expiry_date}",
+                                reference=ref,
+                            )
                         )
-                    )
-                    created += 1
-            elif batch.expiry_status == "expiring_soon":
-                if not self.repo.notification_exists(ref, NotificationType.EXPIRY_ALERT.value):
-                    self.repo.create_notification(
-                        Notification(
-                            type=NotificationType.EXPIRY_ALERT.value,
-                            title="Expiring Soon",
-                            message=f"{batch.product.name} (Batch {batch.batch_number}) expires in {batch.days_to_expiry} days",
-                            reference=ref,
+                        created += 1
+                elif batch.expiry_status == "expiring_soon":
+                    if not self.repo.notification_exists(ref, NotificationType.EXPIRY_ALERT.value):
+                        self.repo.create_notification(
+                            Notification(
+                                type=NotificationType.EXPIRY_ALERT.value,
+                                title="Expiring Soon",
+                                message=f"{product_name} (Batch {batch.batch_number}) expires in {batch.days_to_expiry} days",
+                                reference=ref,
+                            )
                         )
-                    )
-                    created += 1
-        return created
+                        created += 1
+            return created
+        except SQLAlchemyError as exc:
+            self.db.rollback()
+            logger.exception("Database error while syncing expiry notifications (days=%s)", days)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to synchronize expiry notifications",
+            ) from exc
 
     def list_notifications(self, user_id: int, unread_only: bool, page: int, page_size: int) -> dict:
         skip = (page - 1) * page_size

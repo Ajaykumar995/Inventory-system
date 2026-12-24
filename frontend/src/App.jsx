@@ -1,8 +1,9 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './hooks/useAuth';
+import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider } from './hooks/useTheme';
 import ProtectedRoute from './components/ProtectedRoute';
 import MainLayout from './layouts/MainLayout';
+import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
@@ -18,6 +19,16 @@ import UsersPage from './pages/UsersPage';
 import ProfilePage from './pages/ProfilePage';
 import ReportsPage from './pages/ReportsPage';
 import ActivityPage from './pages/ActivityPage';
+
+function RootRoute() {
+    const { user, loading } = useAuth();
+    if (loading)
+        return <div className="flex h-screen items-center justify-center gradient-mesh text-slate-300">Loading...</div>;
+    if (!user)
+        return <LandingPage />;
+    return <MainLayout />;
+}
+
 export default function App() {
     return (<ThemeProvider>
       <AuthProvider>
@@ -25,8 +36,10 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />}/>
             <Route path="/register" element={<RegisterPage />}/>
+            <Route path="/" element={<RootRoute />}>
+              <Route index element={<DashboardPage />}/>
+            </Route>
             <Route element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-              <Route path="/" element={<DashboardPage />}/>
               <Route path="/inventory" element={<InventoryPage />}/>
               <Route path="/purchases" element={<PurchaseOrdersPage />}/>
               <Route path="/sales" element={<SalesPage />}/>

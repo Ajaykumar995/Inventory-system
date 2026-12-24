@@ -127,7 +127,9 @@ class ExpiryRepository:
         return notif
 
     def notification_exists(self, reference: str, notif_type: str) -> bool:
-        stmt = select(Notification).where(
-            and_(Notification.reference == reference, Notification.type == notif_type)
+        stmt = (
+            select(Notification.id)
+            .where(and_(Notification.reference == reference, Notification.type == notif_type))
+            .limit(1)
         )
-        return self.db.execute(stmt).scalar_one_or_none() is not None
+        return self.db.execute(stmt).first() is not None
